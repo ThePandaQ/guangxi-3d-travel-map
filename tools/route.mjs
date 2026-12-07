@@ -95,7 +95,11 @@ check('清空路线', cleared.ids === 0 && !cleared.curve, JSON.stringify(cleare
 
 // 6. 从景点弹窗加入路线
 await page.evaluate(() => window.__gx.goTo('museum-gx'));
-await new Promise((r) => setTimeout(r, 1400));
+await page.waitForFunction(() => {
+  const c = window.__gx.ctrl;
+  return c.dist === c.tDist && c.target.distanceTo(c.tTarget) < 0.02;
+}, { timeout: 15000, polling: 80 });
+await new Promise((r) => setTimeout(r, 250));
 const xy = await page.evaluate(() => {
   const g = window.__gx;
   const o = g.pins.find((x) => x.spot.id === 'museum-gx');
