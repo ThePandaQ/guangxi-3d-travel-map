@@ -590,7 +590,10 @@ function showSpotPopup(id, tourMode = false) {
       <p class="sp-brief">${sp.brief}</p>
       <div class="sp-meta"><span><b>最佳</b> ${sp.best}</span><span><b>门票</b> ${sp.ticket}</span></div>
       ${detailHtml}
-      <button class="sp-more">查看全部详情 ›</button>
+      <div class="sp-actions">
+        <button class="sp-more">查看全部详情 ›</button>
+        <button class="sp-route${routeState.ids.includes(id) ? ' on' : ''}">${routeState.ids.includes(id) ? '✓ 已加入路线' : '＋ 加入路线'}</button>
+      </div>
     </div>
     ${tourMode ? '<div class="sp-scanline"></div>' : ''}`;
   const cap = popupEl.querySelector('.sp-cap');
@@ -619,6 +622,9 @@ function showSpotPopup(id, tourMode = false) {
     e.stopPropagation(); audio.sfx.click();
     if (document.body.classList.contains('sb-collapsed')) setSidebar(false);
     hideSpotPopup(); canvas.focus();
+  });
+  popupEl.querySelector('.sp-route').addEventListener('click', (e) => {
+    e.stopPropagation(); audio.sfx.click(); toggleRouteSpot(id);
   });
   popupEl.classList.add('show');
 
@@ -812,6 +818,293 @@ function clickTest(e) {
   else if (popupId) hideSpotPopup();
 }
 
+// ---------- 路线规划 ----------
+const ROUTE_PRESETS = [
+  { id: "guilin", name: "桂北山水经典", desc: "漓江·遇龙河·梯田", ids: ["lijiang", "yulonghe", "photo-shili-hualang", "photo-yangshuo-west", "longji"] },
+  { id: "nanning", name: "南宁城市人文", desc: "博物馆·老街·夜市", ids: ["museum-gx", "museum-gx-nature", "museum-nanning", "sanjie", "food-nanning-zhongshan", "qingxiushan"] },
+  { id: "liuzhou", name: "柳州工业烟火", desc: "工业·夜景·螺蛳粉", ids: ["museum-liuzhou-industry", "photo-liuzhou-yaobu", "photo-liuzhou-maanshan", "food-liuzhou-qingyun"] },
+  { id: "coast", name: "北部湾滨海线", desc: "银滩·涠洲·侨港", ids: ["yintan", "weizhou", "laojie", "food-beihai-qiaogang", "photo-beihai-guantaoling", "photo-beihai-liuxia"] },
+  { id: "west", name: "桂西秘境线", desc: "瀑布·田园·峡谷", ids: ["detian", "mingshi", "tongling", "equan", "jiuzhou"] },
+  { id: "museum", name: "广西博物馆之旅", desc: "6 家一级/二级馆", ids: ["museum-gx", "minzu", "museum-nanning", "museum-liuzhou-industry", "museum-guilin", "museum-guihai-beilin"] },
+  { id: "food", name: "广西吃货专线", desc: "6 城小吃一网打尽", ids: ["food-guilin-mifen", "food-nanning-zhongshan", "food-liuzhou-qingyun", "food-beihai-qiaogang", "food-wuzhou-bingquan", "food-yulin-cross"] },
+  { id: "red", name: "左右江红色线", desc: "百色·龙州·友谊关", ids: ["baisecheng", "museum-baise", "photo-baise-jiefang", "longzhou", "youyiguan"] }
+];
+
+const routeGroup = new THREE.Group();
+routeGroup.name = "travel-route";
+scene.add(routeGroup);
+const routeState = { ids: [], curve: null, pulse: null, pulseT: 0 };
+
+function routePin(id) { return pins.find((p) => p.spot.id === id); }
+function distKm(a, b) {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+function routeStats(ids) {
+  let km = 0;
+  for (let i = 1; i < ids.length; i++) {
+    const a = SPOTS.find((s) => s.id === ids[i - 1]), b = SPOTS.find((s) => s.id === ids[i]);
+    if (a && b) km += distKm(a, b);
+  }
+  km = Math.round(km * 1.18);
+  const hours = km / 65 + Math.max(0, ids.length - 1) * 0.45;
+  return { km, hours, days: Math.max(1, Math.ceil(hours / 8)) };
+}
+function optimizeOrder(ids) {
+  if (ids.length < 3) return ids.slice();
+  const pool = ids.slice(1), out = [ids[0]];
+  while (pool.length) {
+    const last = SPOTS.find((s) => s.id === out[out.length - 1]);
+    let bi = 0, bd = Infinity;
+    pool.forEach((id, i) => {
+      const s = SPOTS.find((x) => x.id === id);
+      const d = last && s ? distKm(last, s) : 0;
+      if (d < bd) { bd = d; bi = i; }
+    });
+    out.push(pool.splice(bi, 1)[0]);
+  }
+  const d = (a, b) => {
+    const x = SPOTS.find((s) => s.id === a), y = SPOTS.find((s) => s.id === b);
+    return x && y ? distKm(x, y) : 0;
+  };
+  let improved = true, guard = 0;
+  while (improved && guard++ < 40) {
+    improved = false;
+    for (let i = 1; i < out.length - 1; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const a = out[i - 1], b = out[i], c = out[j], e = out[j + 1];
+        const before = d(a, b) + (e ? d(c, e) : 0);
+        const after = d(a, c) + (e ? d(b, e) : 0);
+        if (after + 0.001 < before) {
+          out.splice(i, j - i + 1, ...out.slice(i, j + 1).reverse());
+          improved = true;
+        }
+      }
+    }
+  }
+  return out;
+}
+function sizeScreenSprite(sp) {
+  const H = lastH || canvas.clientHeight || 860;
+  const fovK = H / (2 * Math.tan(camera.fov * Math.PI / 360));
+  const h = (sp.userData.px || 20) / fovK;
+  sp.scale.set(h * (sp.userData.cw / sp.userData.ch), h, 1);
+}
+function clearRouteVisual() {
+  for (const c of [...routeGroup.children]) {
+    routeGroup.remove(c);
+    if (c.geometry) c.geometry.dispose();
+    if (c.material) {
+      if (Array.isArray(c.material)) c.material.forEach((m) => m.dispose());
+      else c.material.dispose();
+    }
+  }
+  routeState.curve = null;
+  routeState.pulse = null;
+}
+function buildRouteVisual() {
+  clearRouteVisual();
+  const ids = routeState.ids;
+  if (ids.length < 2) return;
+  const points = [];
+  for (let s = 0; s < ids.length - 1; s++) {
+    const a = SPOTS.find((x) => x.id === ids[s]), b = SPOTS.find((x) => x.id === ids[s + 1]);
+    if (!a || !b) continue;
+    const seg = distKm(a, b);
+    const steps = Math.max(8, Math.min(60, Math.round(seg / 12)));
+    for (let i = 0; i < steps; i++) {
+      if (s > 0 && i === 0) continue;
+      const t = i / steps;
+      const lng = a.lng + (b.lng - a.lng) * t, lat = a.lat + (b.lat - a.lat) * t;
+      const [x, z] = toWorld(lng, lat);
+      points.push(new THREE.Vector3(x, terrainY(lng, lat) + 12, z));
+    }
+  }
+  const last = SPOTS.find((x) => x.id === ids[ids.length - 1]);
+  if (last) {
+    const [x, z] = toWorld(last.lng, last.lat);
+    points.push(new THREE.Vector3(x, terrainY(last.lng, last.lat) + 12, z));
+  }
+  if (points.length < 2) return;
+
+  const curve = new THREE.CatmullRomCurve3(points, false, "centripetal", 0.35);
+  routeState.curve = curve;
+
+  // 主光带 + 外层辉光
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0x7fe8ff, transparent: true, opacity: 0.92, depthWrite: false, depthTest: false,
+    blending: THREE.AdditiveBlending
+  });
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0x2fb6ff, transparent: true, opacity: 0.18, depthWrite: false, depthTest: false,
+    blending: THREE.AdditiveBlending
+  });
+  const core = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(80, points.length * 2), 1.9, 6, false), coreMat);
+  const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(80, points.length * 2), 6.5, 6, false), glowMat);
+  core.renderOrder = 30; glow.renderOrder = 29;
+  routeGroup.add(glow, core);
+
+  // 站点序号与地面脉冲环
+  ids.forEach((id, i) => {
+    const p = routePin(id);
+    if (!p) return;
+    const label = makeTextSprite(String(i + 1), {
+      fs: 30, color: "#0b1220", bg: "rgba(255,179,71,0.96)", px: 28, order: 60
+    });
+    label.position.set(p.world.x, p.world.y + 24, p.world.z);
+    sizeScreenSprite(label);
+    routeGroup.add(label);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffb347, transparent: true, opacity: 0.7, side: THREE.DoubleSide,
+      depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(5.5, 8.5, 24), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(p.world.x, p.baseY + 2.5, p.world.z);
+    routeGroup.add(ring);
+  });
+
+  // 沿路线移动的扫描光点
+  const pulseMat = new THREE.SpriteMaterial({
+    map: haloTex, color: 0xbdf6ff, transparent: true, opacity: 0.95,
+    depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending
+  });
+  const pulse = new THREE.Sprite(pulseMat);
+  pulse.scale.set(26, 26, 1);
+  pulse.renderOrder = 61;
+  pulse.position.copy(curve.getPointAt(0));
+  routeGroup.add(pulse);
+  routeState.pulse = pulse;
+  routeState.pulseT = 0;
+}
+function saveRoute() {
+  try { localStorage.setItem("gx-route-v1", JSON.stringify(routeState.ids)); } catch (_) {}
+}
+function refreshRouteButtons() {
+  const inRoute = (id) => routeState.ids.includes(id);
+  const sb = document.getElementById("btnAddRoute");
+  if (sb) {
+    const on = activeId ? inRoute(activeId) : false;
+    sb.textContent = on ? "✓ 已在路线中" : "＋ 加入路线规划";
+    sb.classList.toggle("on", on);
+  }
+  const pb = popupEl.querySelector(".sp-route");
+  if (pb && popupId) {
+    const on = inRoute(popupId);
+    pb.textContent = on ? "✓ 已加入路线" : "＋ 加入路线";
+    pb.classList.toggle("on", on);
+  }
+}
+function updateRouteUI() {
+  const ids = routeState.ids, st = routeStats(ids);
+  const countEl = document.getElementById("rpCount"), statEl = document.getElementById("rpStat");
+  if (countEl) countEl.textContent = ids.length + " 站";
+  if (statEl) statEl.textContent = ids.length >= 2
+    ? `约 ${st.km} km · 驾车 ${st.hours.toFixed(1)} h · 建议 ${st.days} 天`
+    : "至少选择 2 站";
+  const list = document.getElementById("rpList");
+  if (list) {
+    list.innerHTML = ids.map((id, i) => {
+      const sp = SPOTS.find((s) => s.id === id);
+      return `<li class="rp-item" data-id="${id}"><span class="idx">${i + 1}</span>
+        <span class="nm">${sp ? sp.name : id}</span><span class="cty">${sp ? sp.city : ""}</span>
+        <button title="从路线移除">×</button></li>`;
+    }).join("");
+    list.querySelectorAll(".rp-item").forEach((li) => {
+      li.querySelector("button").addEventListener("click", (e) => {
+        e.stopPropagation(); audio.sfx.click();
+        routeState.ids = routeState.ids.filter((x) => x !== li.dataset.id);
+        buildRouteVisual(); updateRouteUI(); saveRoute();
+      });
+    });
+  }
+  const empty = document.getElementById("rpEmpty");
+  if (empty) empty.style.display = ids.length ? "none" : "block";
+  document.querySelectorAll(".rp-preset").forEach((b) => {
+    const p = ROUTE_PRESETS.find((x) => x.id === b.dataset.route);
+    b.classList.toggle("on", !!p && p.ids.join(",") === ids.join(","));
+  });
+  const btn = document.getElementById("btnRoute");
+  if (btn) btn.classList.toggle("on", ids.length >= 2);
+  refreshRouteButtons();
+}
+function setRoute(ids, opts = {}) {
+  routeState.ids = [...new Set(ids)].filter((id) => SPOTS.some((s) => s.id === id)).slice(0, 14);
+  buildRouteVisual();
+  updateRouteUI();
+  saveRoute();
+  if (opts.fit && routeState.ids.length >= 2) fitRoute();
+}
+function toggleRouteSpot(id) {
+  const has = routeState.ids.includes(id);
+  if (has) routeState.ids = routeState.ids.filter((x) => x !== id);
+  else {
+    if (routeState.ids.length >= 14) { toast("一条路线最多 14 站"); return; }
+    routeState.ids.push(id);
+  }
+  buildRouteVisual(); updateRouteUI(); saveRoute();
+  if (!has) openRoutePanel();
+  toast(has ? "已从路线移除" : "已加入路线：" + (SPOTS.find((s) => s.id === id)?.name || id));
+}
+function fitRoute() {
+  if (routeState.ids.length < 2) return;
+  const pts = routeState.ids.map(routePin).filter(Boolean).map((p) => p.world);
+  if (pts.length < 2) return;
+  const box = new THREE.Box3().setFromPoints(pts);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const span = Math.max(size.x, size.z, 60);
+  ctrl.tTarget.set(center.x, Math.max(0, center.y * 0.45), center.z);
+  ctrl.tDist = Math.max(360, Math.min(2200, span * 2.2));
+  ctrl.tPolar = 0.86;
+  clampTarget();
+}
+function openRoutePanel() {
+  document.getElementById("routePanel")?.classList.add("show");
+}
+function closeRoutePanel() {
+  document.getElementById("routePanel")?.classList.remove("show");
+}
+function initRouteUI() {
+  const presets = document.getElementById("rpPresets");
+  if (presets) {
+    presets.innerHTML = ROUTE_PRESETS.map((p) =>
+      `<button class="rp-preset" data-route="${p.id}"><b>${p.name}</b><span>${p.desc}</span></button>`).join("");
+    presets.querySelectorAll(".rp-preset").forEach((b) => {
+      b.addEventListener("click", () => {
+        audio.sfx.select();
+        const p = ROUTE_PRESETS.find((x) => x.id === b.dataset.route);
+        if (p) { setRoute(p.ids, { fit: true }); openRoutePanel(); }
+      });
+    });
+  }
+  document.getElementById("btnRoute")?.addEventListener("click", () => {
+    audio.sfx.toggle();
+    const panel = document.getElementById("routePanel");
+    panel?.classList.toggle("show");
+  });
+  document.getElementById("rpClose")?.addEventListener("click", () => { audio.sfx.click(); closeRoutePanel(); });
+  document.getElementById("rpOptimize")?.addEventListener("click", () => {
+    audio.sfx.click();
+    if (routeState.ids.length < 3) { toast("至少 3 站才能排序"); return; }
+    setRoute(optimizeOrder(routeState.ids));
+    toast("已按距离智能排序");
+  });
+  document.getElementById("rpFit")?.addEventListener("click", () => { audio.sfx.click(); fitRoute(); });
+  document.getElementById("rpClear")?.addEventListener("click", () => {
+    audio.sfx.click();
+    routeState.ids = [];
+    buildRouteVisual(); updateRouteUI(); saveRoute();
+    toast("路线已清空");
+  });
+  try {
+    const saved = JSON.parse(localStorage.getItem("gx-route-v1") || "[]");
+    if (Array.isArray(saved) && saved.length >= 2) setRoute(saved);
+  } catch (_) {}
+}
+
 // ---------- 导览状态 ----------
 const TOUR_DWELL = 6.5;   // 每站停留秒数（秒）
 const tour = { playing: false, idx: 0, timer: 0, dwell: 0 };
@@ -983,6 +1276,9 @@ function renderSidebar(id) {
         <div><b>最佳季节</b><span>${sp.best}</span></div>
         <div><b>门票参考</b><span>${sp.ticket}</span></div>
       </div>
+      <button class="d-route${routeState.ids.includes(sp.id) ? ' on' : ''}" id="btnAddRoute">
+        ${routeState.ids.includes(sp.id) ? '✓ 已在路线中' : '＋ 加入路线规划'}
+      </button>
       <h3>主要看点</h3>
       <ul class="d-hl">${sp.highlights.map((h) => `<li>${h}</li>`).join('')}</ul>
       <h3>游玩 Tips</h3>
@@ -995,6 +1291,7 @@ function renderSidebar(id) {
     </div>`;
   $('btnPrev').onclick = () => { audio.sfx.click(); if (tour.playing) stopTour('user'); stepTour(-1); };
   $('btnNext').onclick = () => { audio.sfx.click(); if (tour.playing) stopTour('user'); stepTour(1); };
+  $('btnAddRoute').onclick = () => { audio.sfx.click(); toggleRouteSpot(sp.id); };
   detailEl.scrollTop = 0;
 }
 
@@ -1097,6 +1394,7 @@ function resize() {
   bloom.resolution.set(w, h);
   updateViewOffset();
   layoutLabelScales();
+  routeGroup.children.forEach((c) => { if (c.isSprite && c.userData.cw) sizeScreenSprite(c); });
 }
 new ResizeObserver(resize).observe(canvas);
 window.addEventListener('resize', resize);
@@ -1138,6 +1436,12 @@ function frame() {
   applyCamera();
   updatePinScreen();
   if (popupId) positionPopup();
+
+  // 路线上的全息扫描光点
+  if (routeState.curve && routeState.pulse) {
+    routeState.pulseT = (routeState.pulseT + adt * 0.085) % 1;
+    routeState.pulse.position.copy(routeState.curve.getPointAt(routeState.pulseT));
+  }
 
   // 导览推进
   if (tour.playing) {
@@ -1403,6 +1707,7 @@ resize();
 sbOff = sbOffTarget = measureSidebar();
 updateViewOffset();
 layoutLabelScales();
+initRouteUI();
 applyKindFilter(document.body.dataset.kindFilter || 'all');
 updateTourBtn();
 setActive(SPOTS[0].id);
@@ -1415,6 +1720,7 @@ frame();
 window.__gx = {
   SPOTS, KINDS, PHOTOS, pins, ctrl, tour, labels, audio,
   goTo, startTour, stopTour, stepTour, setSidebar, applyKindFilter,
+  ROUTE_PRESETS, routeState, setRoute, toggleRouteSpot, optimizeOrder, routeStats, fitRoute,
   get activeId() { return activeId; },
   project(id) {
     const p = pins.find((x) => x.spot.id === id);
