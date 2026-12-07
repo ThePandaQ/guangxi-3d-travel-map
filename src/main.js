@@ -339,6 +339,11 @@ function declutter() {
     const d = camera.position.distanceTo(L.anchor);
     // 点位增多后按缩放级别收缩低层级标签：远景只留顶级名片与市名，放大后再出现经典/秘境
     const focus = L.pin && (L.pin.spot.id === activeId || L.pin.spot.id === hoverId);
+    // 航线模式下只保留路线站点与市名，避免上百个景点标签压住红线
+    if (L.pin && document.body.classList.contains("route-mode") &&
+        !routeState.ids.includes(L.pin.spot.id) && !focus) {
+      L.want = 0; continue;
+    }
     if (L.pin && !focus) {
       const maxD = L.pin.spot.tier === 3 ? Infinity : L.pin.spot.tier === 2 ? 1150 : 760;
       if (d > maxD) { L.want = 0; continue; }
@@ -830,10 +835,36 @@ const ROUTE_PRESETS = [
   { id: "red", name: "左右江红色线", desc: "百色·龙州·友谊关", ids: ["baisecheng", "museum-baise", "photo-baise-jiefang", "longzhou", "youyiguan"] }
 ];
 
+const CITY_EN = {
+  "桂林": "GUILIN", "南宁": "NANNING", "柳州": "LIUZHOU", "北海": "BEIHAI",
+  "崇左": "CHONGZUO", "百色": "BAISE", "贺州": "HEZHOU", "河池": "HECHI",
+  "钦州": "QINZHOU", "防城港": "FANGCHENGANG", "梧州": "WUZHOU", "玉林": "YULIN",
+  "贵港": "GUIGANG", "来宾": "LAIBIN"
+};
+
 const routeGroup = new THREE.Group();
 routeGroup.name = "travel-route";
 scene.add(routeGroup);
-const routeState = { ids: [], curve: null, pulse: null, pulseT: 0 };
+const routeState = { ids: [], curve: null, pulse: null, pulseT: 0, arrows: [] };
+const routeArrowTex = (() => {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, 64, 64);
+  g.beginPath();
+  g.moveTo(32, 5); g.lineTo(57, 56); g.lineTo(32, 43); g.lineTo(7, 56);
+  g.closePath();
+  g.fillStyle = "#e8483c";
+  g.fill();
+  g.lineWidth = 2;
+  g.strokeStyle = "rgba(255,210,200,0.9)";
+  g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  return tex;
+})();
+const _routeP = new THREE.Vector3(), _routeT = new THREE.Vector3();
 
 function routePin(id) { return pins.find((p) => p.spot.id === id); }
 function distKm(a, b) {
@@ -890,7 +921,41 @@ function sizeScreenSprite(sp) {
   const H = lastH || canvas.clientHeight || 860;
   const fovK = H / (2 * Math.tan(camera.fov * Math.PI / 360));
   const h = (sp.userData.px || 20) / fovK;
-  sp.scale.set(h * (sp.userData.cw / sp.userData.ch), h, 1);
+  const aspect = (sp.userData.cw || 1) / (sp.userData.ch || 1);
+  sp.scale.set(h * aspect, h, 1);
+}
+function makeRoutePlate(zh, en) {
+  const fs = 26, sub = 10, padX = 9, padY = 5;
+  const c = document.createElement("canvas");
+  const g = c.getContext("2d");
+  const f1 = `700 ${fs}px "Microsoft YaHei","PingFang SC",sans-serif`;
+  const f2 = `500 ${sub}px "Microsoft YaHei","PingFang SC",sans-serif`;
+  g.font = f1; const w1 = g.measureText(zh).width;
+  g.font = f2; const w2 = g.measureText(en).width;
+  const w = Math.ceil(Math.max(w1, w2)) + padX * 2;
+  const h = fs + sub + padY * 2 + 3;
+  c.width = w; c.height = h;
+  g.fillStyle = "rgba(206,28,22,0.96)";
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = "rgba(255,150,140,0.9)";
+  g.lineWidth = 1;
+  g.strokeRect(0.5, 0.5, w - 1, h - 1);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#ffffff"; g.font = f1;
+  g.fillText(zh, w / 2, padY + fs / 2);
+  g.fillStyle = "rgba(255,225,220,0.92)"; g.font = f2;
+  g.fillText(en, w / 2, padY + fs + sub / 2 + 1);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  const mat = new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false,
+    sizeAttenuation: false
+  });
+  const sp = new THREE.Sprite(mat);
+  sp.userData.cw = w; sp.userData.ch = h; sp.userData.px = 42;
+  sp.renderOrder = 62;
+  return sp;
 }
 function clearRouteVisual() {
   for (const c of [...routeGroup.children]) {
@@ -903,6 +968,7 @@ function clearRouteVisual() {
   }
   routeState.curve = null;
   routeState.pulse = null;
+  routeState.arrows = [];
 }
 function buildRouteVisual() {
   clearRouteVisual();
@@ -932,47 +998,87 @@ function buildRouteVisual() {
   const curve = new THREE.CatmullRomCurve3(points, false, "centripetal", 0.35);
   routeState.curve = curve;
 
-  // 主光带 + 外层辉光
+  // 《流浪地球》式细红线：主线约 2px，外层只留极弱暗红光晕
   const coreMat = new THREE.MeshBasicMaterial({
-    color: 0x7fe8ff, transparent: true, opacity: 0.92, depthWrite: false, depthTest: false,
-    blending: THREE.AdditiveBlending
+    color: 0xe33a30, transparent: true, opacity: 0.96, depthWrite: false, depthTest: false,
+    blending: THREE.NormalBlending
   });
   const glowMat = new THREE.MeshBasicMaterial({
-    color: 0x2fb6ff, transparent: true, opacity: 0.18, depthWrite: false, depthTest: false,
-    blending: THREE.AdditiveBlending
+    color: 0xb83a30, transparent: true, opacity: 0.10, depthWrite: false, depthTest: false,
+    blending: THREE.NormalBlending
   });
-  const core = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(80, points.length * 2), 1.9, 6, false), coreMat);
-  const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(80, points.length * 2), 6.5, 6, false), glowMat);
-  core.renderOrder = 30; glow.renderOrder = 29;
-  routeGroup.add(glow, core);
+  const casingMat = new THREE.MeshBasicMaterial({
+    color: 0x1c0f0e, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false,
+    blending: THREE.NormalBlending
+  });
+  const core = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(100, points.length * 3), 1.15, 6, false), coreMat);
+  const glow = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(100, points.length * 3), 4.5, 6, false), glowMat);
+  const casing = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(100, points.length * 3), 2.5, 6, false), casingMat);
+  core.renderOrder = 31; glow.renderOrder = 30; casing.renderOrder = 29;
+  routeGroup.add(casing, glow, core);
 
-  // 站点序号与地面脉冲环
+  // 沿线方向箭头：相机朝向的红色箭头精灵，屏幕角度跟随路线切线
+  routeState.arrows = [];
+  const len = curve.getLength();
+  const arrowN = Math.max(3, Math.min(26, Math.round(len / 55)));
+  for (let i = 1; i < arrowN; i++) {
+    const t = i / arrowN;
+    const mat = new THREE.SpriteMaterial({
+      map: routeArrowTex, transparent: true, opacity: 0.95,
+      depthWrite: false, depthTest: false, sizeAttenuation: false
+    });
+    const arrow = new THREE.Sprite(mat);
+    arrow.userData.px = 17;
+    sizeScreenSprite(arrow);
+    arrow.position.copy(curve.getPointAt(t));
+    arrow.renderOrder = 32;
+    routeGroup.add(arrow);
+    routeState.arrows.push({ sp: arrow, t });
+  }
+
+  // 站点序号：红色小牌，不再使用高亮橙色圆点
   ids.forEach((id, i) => {
     const p = routePin(id);
     if (!p) return;
     const label = makeTextSprite(String(i + 1), {
-      fs: 30, color: "#0b1220", bg: "rgba(255,179,71,0.96)", px: 28, order: 60
+      fs: 30, color: "#ffffff", bg: "rgba(206,28,22,0.95)", px: 23, order: 60
     });
     label.position.set(p.world.x, p.world.y + 24, p.world.z);
     sizeScreenSprite(label);
     routeGroup.add(label);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xffb347, transparent: true, opacity: 0.7, side: THREE.DoubleSide,
-      depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending
+      color: 0xff3b30, transparent: true, opacity: 0.42, side: THREE.DoubleSide,
+      depthWrite: false, depthTest: false
     });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(5.5, 8.5, 24), ringMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(4.5, 6.8, 24), ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(p.world.x, p.baseY + 2.5, p.world.z);
     routeGroup.add(ring);
   });
 
-  // 沿路线移动的扫描光点
+  // 起点 / 终点红色城市牌（中文 + 拼音），对应参考图中的「杭州 HANGZHOU」
+  const first = SPOTS.find((x) => x.id === ids[0]);
+  const lastSpot = SPOTS.find((x) => x.id === ids[ids.length - 1]);
+  const addPlate = (sp) => {
+    if (!sp) return;
+    const p = routePin(sp.id);
+    if (!p) return;
+    const city = sp.city.replace("市", "");
+    const plate = makeRoutePlate(city, CITY_EN[city] || "");
+    plate.position.set(p.world.x, p.world.y + 46, p.world.z);
+    sizeScreenSprite(plate);
+    routeGroup.add(plate);
+  };
+  addPlate(first);
+  if (lastSpot && lastSpot.city !== first?.city) addPlate(lastSpot);
+
+  // 沿路线移动的扫描光点：缩小、降亮，变成导航脉冲
   const pulseMat = new THREE.SpriteMaterial({
-    map: haloTex, color: 0xbdf6ff, transparent: true, opacity: 0.95,
+    map: haloTex, color: 0xffd8cf, transparent: true, opacity: 0.72,
     depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending
   });
   const pulse = new THREE.Sprite(pulseMat);
-  pulse.scale.set(26, 26, 1);
+  pulse.scale.set(12, 12, 1);
   pulse.renderOrder = 61;
   pulse.position.copy(curve.getPointAt(0));
   routeGroup.add(pulse);
@@ -999,6 +1105,8 @@ function refreshRouteButtons() {
 }
 function updateRouteUI() {
   const ids = routeState.ids, st = routeStats(ids);
+  const on = ids.length >= 2;
+  document.body.classList.toggle("route-mode", on);
   const countEl = document.getElementById("rpCount"), statEl = document.getElementById("rpStat");
   if (countEl) countEl.textContent = ids.length + " 站";
   if (statEl) statEl.textContent = ids.length >= 2
@@ -1441,6 +1549,16 @@ function frame() {
   if (routeState.curve && routeState.pulse) {
     routeState.pulseT = (routeState.pulseT + adt * 0.085) % 1;
     routeState.pulse.position.copy(routeState.curve.getPointAt(routeState.pulseT));
+  }
+  if (routeState.curve && routeState.arrows.length) {
+    const cv = canvas.getBoundingClientRect();
+    for (const a of routeState.arrows) {
+      _routeP.copy(a.sp.position).project(camera);
+      _routeT.copy(a.sp.position).addScaledVector(routeState.curve.getTangentAt(a.t), 10).project(camera);
+      const dx = (_routeT.x - _routeP.x) * cv.width;
+      const dy = -(_routeT.y - _routeP.y) * cv.height;
+      a.sp.material.rotation = Math.atan2(dx, -dy);
+    }
   }
 
   // 导览推进
