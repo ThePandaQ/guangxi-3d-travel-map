@@ -1,0 +1,24 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build cache / intermediate bundles
+dist/
+debug.html
+
+# local test artifacts
+test_out/
+tmp/
+*.log
+
+# raw / candidate photo assets (not redistributed)
+photos_raw/
+photos_final/
+sheets/
+photo_cands.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

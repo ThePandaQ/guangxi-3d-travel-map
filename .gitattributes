@@ -1,0 +1,7 @@
+* text=auto eol=lf
+
+广西3D旅行导览地图.html linguist-generated=true
+photos_data.json linguist-generated=true
+data/*.json linguist-generated=true
+dem/*.png binary
+docs/*.jpg binary

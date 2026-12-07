@@ -1,0 +1,42 @@
+{
+  "name": "guangxi-3d-travel-map",
+  "version": "0.1.0",
+  "private": false,
+  "description": "A single-file, zero-external-dependency 3D holographic travel map of Guangxi, built with Three.js.",
+  "type": "module",
+  "license": "MIT",
+  "author": "ThePandaQ",
+  "homepage": "https://github.com/ThePandaQ/guangxi-3d-travel-map#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ThePandaQ/guangxi-3d-travel-map.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ThePandaQ/guangxi-3d-travel-map/issues"
+  },
+  "keywords": [
+    "threejs",
+    "3d-map",
+    "guangxi",
+    "travel-map",
+    "data-visualization",
+    "webgl",
+    "holographic"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node tools/test.mjs",
+    "test:flicker": "node tools/flicker.mjs",
+    "test:extra": "node tools/extra.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.0.0"
+  }
+}
