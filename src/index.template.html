@@ -80,6 +80,8 @@ body.sb-collapsed #mapUI{left:0}
 .tierbar button i{width:8px;height:8px;border-radius:50%;background:var(--tc,#888);display:inline-block}
 .tierbar button:hover{color:var(--txt);border-color:#3a4d70}
 .tierbar button.on{background:#1c2a45;color:var(--txt);border-color:#3a4d70}
+.kindbar{margin-top:7px;gap:5px;flex-wrap:wrap}
+.kindbar button{font-size:11px;padding:0 7px;height:25px;gap:5px}
 
 .sb-body{flex:1;min-height:0;display:flex;flex-direction:column}
 #detail{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3b58 transparent}
@@ -97,6 +99,8 @@ body.sb-collapsed #mapUI{left:0}
 .d-grade{margin-left:4px;color:var(--sub);font-weight:600}
 .d-head h2{margin:10px 0 4px;font-size:24px;line-height:1.25;letter-spacing:.5px}
 .d-loc{font-size:12.5px;color:var(--sub)}
+.d-kind{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:10.5px;
+  color:#bcd0e8;background:#1a2942;border:1px solid #2e4567}
 .d-coord{color:var(--dim);font-size:11.5px}
 .d-tagline{
   display:inline-block;margin-top:8px;font-size:12.5px;color:#0b1220;
@@ -318,6 +322,8 @@ body.sb-collapsed #popupLink{inset:0}
 #spotPopup .sp-body .sp-tier i{width:6px;height:6px;border-radius:50%;background:var(--tc);font-style:normal}
 #spotPopup .sp-body h3{margin:0 26px 3px 0;font-size:16px;letter-spacing:.3px}
 #spotPopup .sp-body .sp-loc{font-size:11px;color:var(--sub);margin-bottom:8px}
+#spotPopup .sp-body .sp-kind{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;
+  font-size:10px;color:#c6d8ee;background:#1a2942;border:1px solid #2e4567}
 #spotPopup .sp-body .sp-tag{
   display:inline-block;font-size:11px;color:#ffcf8a;background:rgba(255,179,71,.10);
   border:1px solid rgba(255,179,71,.28);border-radius:6px;padding:2px 8px;margin-bottom:8px
@@ -492,6 +498,15 @@ button.au-add{background:transparent;color:var(--acc2);font:inherit}
           <button data-tier="2"><i></i>必游经典</button>
           <button data-tier="1"><i></i>特色秘境</button>
         </div>
+        <div class="tierbar kindbar" id="kindbar" title="按景点类型筛选">
+          <button data-kind="all" class="on">全部类型</button>
+          <button data-kind="nature" style="--tc:#5ad1c8"><i></i>自然</button>
+          <button data-kind="culture" style="--tc:#ffb347"><i></i>人文</button>
+          <button data-kind="museum" style="--tc:#8f9bff"><i></i>博物馆</button>
+          <button data-kind="food" style="--tc:#ff7a7a"><i></i>小吃</button>
+          <button data-kind="photo" style="--tc:#ff9ff3"><i></i>打卡</button>
+          <button data-kind="coast" style="--tc:#4fc3f7"><i></i>滨海</button>
+        </div>
       </div>
       <div class="sb-body">
         <div id="detail"></div>
@@ -512,7 +527,7 @@ button.au-add{background:transparent;color:var(--acc2);font:inherit}
     </div>
     <div id="note">
       全息地形：真实高程（AWS Terrain Tiles），高程夸张约 33 倍；叠加广西省界（金）与 14 市界（青），各市色调不同。<br>
-      标记为悬浮棱角体，立于真实地表；坐标为 GCJ-02 权威 POI 位置。
+      113 处站点：自然山水、人文古迹、博物馆、小吃美食、网红打卡、滨海海岛；坐标为 GCJ-02 权威 POI 位置。
     </div>
     <div id="legend">
       <div class="lg-t">图钉层级（高度 + 颜色）</div>
