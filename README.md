@@ -1,10 +1,10 @@
 # 广西 3D 全息旅行导览地图
 
-一个**单文件、零外链、可直接双击打开**的广西 3D 交互式旅行地图。使用 Three.js 构建全息地形，叠加真实 DEM 高程、14 市区域划分与 113 处景点，支持自动导览、景点弹窗、实拍照片、本地音乐播放等交互。
+一个**单文件、零外链、可直接双击打开**的广西 3D 交互式旅行地图。使用 Three.js 构建全息地形，叠加真实 DEM 高程、14 市区域划分与 113 处景点，支持自动导览、路线规划、景点弹窗、实拍照片、本地音乐播放等交互。
 
 ![项目预览](docs/preview.jpg)
 
-> 当前版本：**v0.2.0（站点扩充版）**  
+> 当前版本：**v0.3.0（路线规划版）**  
 > 在线源码：[ThePandaQ/guangxi-3d-travel-map](https://github.com/ThePandaQ/guangxi-3d-travel-map)
 
 ## 特性
@@ -21,6 +21,8 @@
 - **单文件交付**：构建产物内嵌 Three.js、数据与照片，不依赖任何在线资源。
 
 ![自动导览预览](docs/preview-tour.jpg)
+
+![路线规划预览](docs/preview-route.jpg)
 
 ## 快速开始
 
@@ -49,6 +51,7 @@ C:/Program Files/Google/Chrome/Application/chrome.exe
 npm test          # 113 站逐站核对、自动换站、侧栏收起
 npm run test:flicker   # 闪烁 / 黑屏 / 亮度突变
 npm run test:extra     # 标签避让与多分辨率检查
+npm run test:route     # 路线规划、排序、全程视角与手机面板
 ```
 
 ## 目录结构
@@ -131,7 +134,7 @@ git push origin main develop --tags
 - [ ] 移动端手势与性能优化
 - [ ] 景点搜索与筛选
 - [ ] 更多城市与景点数据
-- [ ] 路线规划与行程导出
+- [ ] 行程导出为图片 / 文本，便于分享
 - [ ] 主题皮肤与配色切换
 
 ## License
