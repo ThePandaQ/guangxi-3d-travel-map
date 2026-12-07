@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { SPOTS, TIERS } from './spots.js';
+import { SPOTS, TIERS, KINDS } from './spots.js';
 import GEO from '../data/geo_world.json';
 import PHOTOS from '../photos_data.json';
 import audio from './audio.js';
@@ -328,6 +328,7 @@ function declutter() {
   const sinP = Math.max(0.08, Math.sin(ctrl.polar));
   const items = [];
   for (const L of labels) {
+    if (L.pin && !L.pin.group.visible) { L.want = 0; continue; }
     const v = _v.copy(L.anchor).project(camera);
     if (v.z > 1 || v.z < -1) { L.want = 0; continue; }
     const sx = (v.x * 0.5 + 0.5) * W;
@@ -335,7 +336,14 @@ function declutter() {
     const sw = L.sp.scale.x * fovK;
     const sh = L.sp.scale.y * fovK;
     if (sx < -sw || sx > W + sw || sy < -sh || sy > H + sh) { L.want = 0; continue; }
-    items.push({ L, sx, sy, sw, sh, d: camera.position.distanceTo(L.anchor) });
+    const d = camera.position.distanceTo(L.anchor);
+    // 点位增多后按缩放级别收缩低层级标签：远景只留顶级名片与市名，放大后再出现经典/秘境
+    const focus = L.pin && (L.pin.spot.id === activeId || L.pin.spot.id === hoverId);
+    if (L.pin && !focus) {
+      const maxD = L.pin.spot.tier === 3 ? Infinity : L.pin.spot.tier === 2 ? 1150 : 760;
+      if (d > maxD) { L.want = 0; continue; }
+    }
+    items.push({ L, sx, sy, sw, sh, d });
   }
   items.sort((a, b) => {
     const pa = a.L.prio + (a.L.pin && a.L.pin.spot.id === activeId ? 1000 : 0) +
@@ -511,13 +519,14 @@ canvas.addEventListener('touchmove', (e) => {
 canvas.addEventListener('touchend', () => { pinch = null; }, { passive: true });
 
 // ---------- 拾取（屏幕空间，避免逐帧射线求交导致悬停迟钝） ----------
-// 每帧只投影 68 个头球；命中用屏幕像素距离，区域比模型本身大，鼠标一靠近立即响应。
+// 每帧只投影当前站点头球；命中用屏幕像素距离，区域比模型本身大，鼠标一靠近立即响应。
 const _pq = new THREE.Vector3();
 let pinScreen = [];
 function updatePinScreen() {
   const cv = canvas.getBoundingClientRect();
   pinScreen.length = 0;
   for (const p of pins) {
+    if (!p.group.visible) continue;
     _pq.set(p.group.position.x, p.group.position.y + p.head.position.y, p.group.position.z).project(camera);
     if (_pq.z > 1 || _pq.z < -1) continue;
     const x = (_pq.x * 0.5 + 0.5) * cv.width;
@@ -576,7 +585,7 @@ function showSpotPopup(id, tourMode = false) {
     <div class="sp-body">
       <div class="sp-tier"><i></i>${t.name} · ${sp.grade}</div>
       <h3>${sp.name}</h3>
-      <div class="sp-loc">${sp.city} · ${sp.county}</div>
+      <div class="sp-loc">${sp.city} · ${sp.county}<span class="sp-kind">${KINDS[sp.kind]?.name || ''}</span></div>
       <div class="sp-tag">${sp.tag}</div>
       <p class="sp-brief">${sp.brief}</p>
       <div class="sp-meta"><span><b>最佳</b> ${sp.best}</span><span><b>门票</b> ${sp.ticket}</span></div>
@@ -855,6 +864,13 @@ function stopTour(reason) {
 function startTour() {
   tour.playing = true;
   tour.dwell = 0;
+  // 导览会跨全部站点，先把类型筛选复位，避免飞到被隐藏的图钉
+  const k = document.body.dataset.kindFilter || 'all';
+  if (k !== 'all') {
+    document.querySelectorAll('[data-kind]').forEach((x) => x.classList.remove('on'));
+    document.querySelector('[data-kind="all"]').classList.add('on');
+    applyKindFilter('all');
+  }
   // 从当前站继续；若在末尾则从头
   if (tour.idx >= SPOTS.length - 1 && activeId === SPOTS[SPOTS.length - 1].id) tour.idx = 0;
   const p = pins[tour.idx];
@@ -887,10 +903,13 @@ function setSidebar(collapsed) {
 function renderList() {
   const q = ($('search').value || '').trim().toLowerCase();
   const tierFilter = document.body.dataset.tierFilter || '0';
+  const kindFilter = document.body.dataset.kindFilter || 'all';
   listEl.innerHTML = '';
   SPOTS.forEach((sp, i) => {
     if (tierFilter !== '0' && String(sp.tier) !== tierFilter) return;
-    if (q && !(sp.name + sp.city + sp.tag + sp.county).toLowerCase().includes(q)) return;
+    if (kindFilter !== 'all' && sp.kind !== kindFilter) return;
+    const kindName = KINDS[sp.kind]?.name || '';
+    if (q && !(sp.name + sp.city + sp.tag + sp.county + kindName).toLowerCase().includes(q)) return;
     const li = document.createElement('li');
     li.className = 'spot-item' + (sp.id === activeId ? ' on' : '');
     li.dataset.id = sp.id;
@@ -899,13 +918,37 @@ function renderList() {
       <span class="dot" style="background:${t.color}"></span>
       <span class="si-main">
         <span class="si-name">${sp.name}</span>
-        <span class="si-sub">${sp.city} · ${sp.county}</span>
+        <span class="si-sub">${sp.city} · ${sp.county} · ${kindName}</span>
       </span>
       <span class="si-tag">${sp.tag}</span>
       <span class="si-num">${String(i + 1).padStart(2, '0')}</span>`;
     li.addEventListener('click', () => { audio.sfx.select(); if (tour.playing) stopTour('user'); goTo(sp.id, { fromUser: true }); });
     listEl.appendChild(li);
   });
+}
+
+// 类型筛选同时作用于地图：非当前类型的图钉与标签隐藏，避免 113 站同时堆叠
+function applyKindFilter(kind) {
+  document.body.dataset.kindFilter = kind;
+  for (const p of pins) {
+    const ok = kind === 'all' || p.spot.kind === kind;
+    p.group.visible = ok;
+    p.label.visible = ok;
+    const L = labels.find((x) => x.pin === p);
+    if (L && !ok) {
+      L.want = 0; L.shown = 0; L.hold = 0;
+      L.sp.material.opacity = 0;
+    }
+  }
+  renderList();
+  // 当前站不属于筛选类型时，自动落到该类型第一站，避免镜头仍停在隐藏图钉上
+  if (kind !== 'all') {
+    const act = SPOTS.find((s) => s.id === activeId);
+    if (!act || act.kind !== kind) {
+      const first = SPOTS.find((s) => s.kind === kind);
+      if (first) { hideSpotPopup(); goTo(first.id); }
+    }
+  }
 }
 
 function renderSidebar(id) {
@@ -921,7 +964,7 @@ function renderSidebar(id) {
         <span class="d-grade">${sp.grade}</span>
       </div>
       <h2>${sp.name}</h2>
-      <div class="d-loc">${sp.city} · ${sp.county}　<span class="d-coord">${sp.lat.toFixed(3)}°N, ${sp.lng.toFixed(3)}°E</span></div>
+      <div class="d-loc">${sp.city} · ${sp.county}<span class="d-kind">${KINDS[sp.kind]?.name || ''}</span>　<span class="d-coord">${sp.lat.toFixed(3)}°N, ${sp.lng.toFixed(3)}°E</span></div>
       <div class="d-tagline">${sp.tag}</div>
     </div>
     <div class="d-body">
@@ -991,6 +1034,14 @@ document.querySelectorAll('[data-tier]').forEach((b) => {
     b.classList.add('on');
     document.body.dataset.tierFilter = b.dataset.tier;
     renderList();
+  });
+});
+document.querySelectorAll('[data-kind]').forEach((b) => {
+  b.addEventListener('click', () => {
+    audio.sfx.select();
+    document.querySelectorAll('[data-kind]').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    applyKindFilter(b.dataset.kind);
   });
 });
 window.addEventListener('keydown', (e) => {
@@ -1352,7 +1403,7 @@ resize();
 sbOff = sbOffTarget = measureSidebar();
 updateViewOffset();
 layoutLabelScales();
-renderList();
+applyKindFilter(document.body.dataset.kindFilter || 'all');
 updateTourBtn();
 setActive(SPOTS[0].id);
 ctrl.target.copy(ctrl.tTarget);
@@ -1362,8 +1413,8 @@ frame();
 
 // 暴露给测试
 window.__gx = {
-  SPOTS, pins, ctrl, tour, labels, audio,
-  goTo, startTour, stopTour, stepTour, setSidebar,
+  SPOTS, KINDS, PHOTOS, pins, ctrl, tour, labels, audio,
+  goTo, startTour, stopTour, stepTour, setSidebar, applyKindFilter,
   get activeId() { return activeId; },
   project(id) {
     const p = pins.find((x) => x.spot.id === id);

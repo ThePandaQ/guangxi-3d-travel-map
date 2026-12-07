@@ -1,5 +1,8 @@
 // 广西旅行景点数据（坐标为高德 GCJ-02 权威 POI 结果）
 // tier: 3=顶级名片(5A/世界级) 2=必游经典 1=特色秘境
+// kind: nature 自然山水 / culture 人文古迹 / museum 博物馆 / food 小吃美食 / photo 网红打卡 / coast 滨海海岛
+import { EXTRA_SPOTS } from './spots-extra.js';
+
 export const SPOTS = [
   {
     id: "lijiang", name: "漓江风景区", city: "桂林市", county: "阳朔县",
@@ -1296,6 +1299,44 @@ export const SPOTS = [
     best: "全年皆宜", ticket: "免费"
   }
 ];
+
+// 扩充：博物馆 / 各地小吃 / 网红打卡点
+SPOTS.push(...EXTRA_SPOTS);
+
+export const KINDS = {
+  all:    { name: "全部",     color: "#9fb0c9" },
+  nature: { name: "自然山水", color: "#5ad1c8" },
+  culture:{ name: "人文古迹", color: "#ffb347" },
+  museum: { name: "博物馆",   color: "#8f9bff" },
+  food:   { name: "小吃美食", color: "#ff7a7a" },
+  photo:  { name: "网红打卡", color: "#ff9ff3" },
+  coast:  { name: "滨海海岛", color: "#4fc3f7" }
+};
+
+// 原有 68 个景点按主属性归类；新数据在 spots-extra.js 中已自带 kind
+const KIND_BY_ID = {
+  lijiang: "nature", xiangbishan: "nature", wangcheng: "culture", yulonghe: "nature",
+  longji: "nature", xingping: "photo", ludiyan: "nature", qixingyan: "nature",
+  lingqu: "culture", maorshan: "nature", bajiaozhai: "nature", yinzhiyan: "nature",
+  qingxiushan: "nature", "daming-shan": "nature", yangmei: "culture", detian: "nature",
+  huashan: "culture", mingshi: "nature", youyiguan: "culture", weizhou: "coast",
+  yintan: "coast", laojie: "photo", baisecheng: "culture", dashiwei: "nature",
+  tongling: "nature", gulongshan: "nature", equan: "nature", chengyang: "culture",
+  longtanhui: "nature", liuhou: "culture", huangyao: "culture", guposhan: "nature",
+  yushilin: "nature", baimodong: "nature", bainiaoyan: "nature", sanmenhai: "nature",
+  sanniangwan: "coast", bailangtan: "coast", jintan: "coast", qilou: "photo",
+  longmu: "culture", zhenwuge: "culture", darongshan: "nature", xishan: "nature",
+  yaoshan: "nature", mulun: "nature", sanjie: "photo", dongxixiang: "photo",
+  beidishan: "nature", tianshang: "nature", bazaigou: "nature", motusi: "culture",
+  xielu: "culture", duqiao: "culture", dongxing: "coast", guaishitan: "nature",
+  shiwan: "nature", jiuzhou: "culture", quyanghu: "nature", changshoucun: "culture",
+  xiajianhe: "nature", danzhou: "culture", yuanbaoshan: "nature", dalonghu: "nature",
+  minzu: "museum", longzhou: "culture", baliushan: "nature", canghaihu: "nature"
+};
+
+SPOTS.forEach((sp) => {
+  if (!sp.kind) sp.kind = KIND_BY_ID[sp.id] || "nature";
+});
 
 export const TIERS = {
   3: { name: "顶级名片", color: "#ffb347", h: 1.0, desc: "5A 景区 / 世界级遗产" },
