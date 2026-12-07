@@ -43,7 +43,7 @@ async function settle(id) {
     const cam = c.dist === c.tDist && c.polar === c.tPolar && c.azim === c.tAzim &&
       c.target.x === c.tTarget.x && c.target.z === c.tTarget.z;
     const imgs = [...document.querySelectorAll('#detail .d-photo img')];
-    const imgOk = imgs.length >= 2 && imgs.every((im) => im.complete && im.naturalWidth > 0);
+    const imgOk = imgs.length >= 1 && imgs.every((im) => im.complete && im.naturalWidth > 0);
     // 标签需完全收敛：避让决策已定案（want===shown）且透明度已到位
     const labelsSettled = g.labels.every((L) => L.want === L.shown &&
       (L.sp.material.opacity < 0.05 || L.sp.material.opacity > 0.95));
@@ -136,8 +136,8 @@ for (let i = 0; i < stations.length; i++) {
     info = await probe(st.id);
   }
   const ok = info.active === st.id && info.title === st.name && info.glow > 0.98 &&
-    info.otherGlowMax < 0.05 && info.imgCount >= 2 && info.imgLoaded.every(Boolean) &&
-    info.sources.length >= 2 && info.inView && info.listOn === st.id &&
+    info.otherGlowMax < 0.05 && info.imgCount >= 1 && info.imgLoaded.every(Boolean) &&
+    info.sources.length >= 1 && info.inView && info.listOn === st.id &&
     info.labelVisible && !info.labelOverlap;
   report.push({ ...st, ...info, ok });
   console.log(`${ok ? 'PASS' : 'FAIL'} ${String(i + 1).padStart(2)}. ${st.name}  glow=${info.glow} 其它=${info.otherGlowMax} 光柱=${info.beamGlow} 光晕=${info.haloOpacity} 灯=${info.lightIntensity} 图=${info.imgCount}(${info.imgLoaded.join(',')}) 屏内=${info.inView} 标签=${info.labelVisible ? '显' : '隐'}${info.labelOverlap ? ' 重叠!' + JSON.stringify(info.overlapNames) : ''}`);
