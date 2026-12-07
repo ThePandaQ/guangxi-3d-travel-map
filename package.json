@@ -1,6 +1,6 @@
 {
   "name": "guangxi-3d-travel-map",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
   "description": "A single-file, zero-external-dependency 3D holographic travel map of Guangxi with 113 attractions, built with Three.js.",
   "type": "module",
@@ -30,7 +30,8 @@
     "build": "node tools/build.mjs",
     "test": "node tools/test.mjs",
     "test:flicker": "node tools/flicker.mjs",
-    "test:extra": "node tools/extra.mjs"
+    "test:extra": "node tools/extra.mjs",
+    "test:route": "node tools/route.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

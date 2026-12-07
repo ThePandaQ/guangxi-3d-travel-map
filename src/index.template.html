@@ -152,6 +152,12 @@ body.sb-collapsed #mapUI{left:0}
 }
 .d-nav button:hover{background:#18243c;border-color:#3a4d70}
 .d-pos{font-size:12.5px;color:var(--sub);min-width:64px;text-align:center}
+.d-route{
+  width:100%;height:34px;margin-top:10px;border-radius:9px;border:1px solid #5a4a2c;
+  background:#241f14;color:#ffcf8a;font-size:12px;cursor:pointer;transition:.15s
+}
+.d-route:hover{background:#332a18}
+.d-route.on{background:linear-gradient(90deg,#ffb347,#ff9a3c);color:#0b1220;border-color:transparent;font-weight:700}
 
 /* 站点清单 */
 .sb-list{border-top:1px solid var(--line);flex:0 0 auto;max-height:31%;display:flex;flex-direction:column}
@@ -187,6 +193,61 @@ body.sb-collapsed #mapUI{left:0}
 }
 .hud-btn:hover{background:rgba(24,36,60,.95);border-color:#3a4d70}
 .hud-btn.on{background:linear-gradient(90deg,#ffb347,#ff9a3c);color:#0b1220;border-color:transparent;font-weight:700}
+
+/* ---------- 路线规划面板 ---------- */
+#routePanel{
+  position:absolute;z-index:26;left:16px;top:62px;width:min(338px,calc(100vw - var(--sb-w) - 28px));
+  height:min(600px,calc(100% - 84px));max-height:calc(100% - 84px);display:none;flex-direction:column;overflow:hidden;
+  background:linear-gradient(160deg,rgba(18,30,50,.97),rgba(10,18,32,.97));
+  border:1px solid #3a5a80;border-radius:12px;
+  box-shadow:0 12px 38px rgba(0,0,0,.55),0 0 0 1px rgba(57,214,255,.10) inset;
+  color:var(--txt);font-size:12px
+}
+body.sb-collapsed #routePanel{width:min(338px,calc(100vw - 28px))}
+#routePanel.show{display:flex}
+.rp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 13px;border-bottom:1px solid #263650}
+.rp-title{font-size:13px;font-weight:700;letter-spacing:.3px}
+.rp-title span{font-size:10.5px;font-weight:400;color:#7fd3ff;margin-left:6px}
+#rpClose{width:24px;height:24px;border:0;border-radius:7px;background:rgba(8,16,28,.72);color:#d3e2f2;font-size:16px;cursor:pointer}
+#rpClose:hover{background:#26344d;color:#fff}
+.rp-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2b3b58 transparent;padding:9px 12px 6px}
+.rp-scroll::-webkit-scrollbar{width:7px}
+.rp-scroll::-webkit-scrollbar-thumb{background:#2b3b58;border-radius:4px}
+.rp-label{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:#7f93ad;margin:4px 0 6px;letter-spacing:.4px}
+.rp-label span{color:#8fd8ff;font-size:10px}
+.rp-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.rp-preset{
+  text-align:left;padding:7px 8px;border-radius:8px;border:1px solid #2c405d;
+  background:rgba(20,33,54,.72);color:var(--txt);cursor:pointer;transition:.15s;min-width:0
+}
+.rp-preset:hover{border-color:#4b6f96;background:#182a45}
+.rp-preset.on{border-color:#59c8f0;background:#16324a;box-shadow:0 0 14px rgba(57,214,255,.14) inset}
+.rp-preset b{display:block;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-preset span{display:block;font-size:9.5px;color:#8ba0bb;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rpList{list-style:none;margin:0;padding:0}
+.rp-item{display:flex;align-items:center;gap:7px;padding:6px 0;border-bottom:1px dashed #22314a}
+.rp-item .idx{
+  flex:0 0 18px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:700;color:#0b1220;background:#ffb347
+}
+.rp-item .nm{flex:1;min-width:0;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-item .cty{font-size:9.5px;color:#7f93ad;white-space:nowrap}
+.rp-item button{width:20px;height:20px;border:0;border-radius:5px;background:transparent;color:#6f819c;font-size:14px;cursor:pointer}
+.rp-item button:hover{background:#26344d;color:#fff}
+.rp-empty{padding:12px 4px 8px;font-size:10.5px;line-height:1.7;color:#6f819c}
+.rp-actions{display:flex;gap:6px;padding:9px 12px 11px;border-top:1px solid #263650}
+.rp-actions button{
+  flex:1;height:30px;border-radius:7px;border:1px solid #3a5a80;background:#14213a;color:#9fe4ff;
+  font-size:11px;cursor:pointer
+}
+.rp-actions button:hover{background:#1b2c4a}
+.rp-actions button.danger{color:#ff9a9a;border-color:#5a3540;background:#241722}
+.rp-actions button.danger:hover{background:#331d28}
+
+@media (max-width:760px){
+  #routePanel{position:fixed;left:12px;right:12px;top:58px;width:auto}
+  body.sb-collapsed #routePanel{width:auto}
+}
 
 #legend{
   position:absolute;z-index:10;left:16px;bottom:16px;padding:11px 13px;border-radius:12px;
@@ -333,11 +394,16 @@ body.sb-collapsed #popupLink{inset:0}
   display:flex;gap:8px;padding-top:8px;border-top:1px solid #263650;font-size:11px;color:var(--dim)
 }
 #spotPopup .sp-body .sp-meta b{color:var(--sub);font-weight:600}
-#spotPopup .sp-body .sp-more{
-  margin-top:9px;width:100%;height:26px;border-radius:7px;border:1px solid #3a5a80;
-  background:#14213a;color:#9fe4ff;font-size:11.5px;cursor:pointer
+#spotPopup .sp-body .sp-actions{display:flex;gap:6px;margin-top:9px}
+#spotPopup .sp-body .sp-more,
+#spotPopup .sp-body .sp-route{
+  flex:1;height:27px;border-radius:7px;border:1px solid #3a5a80;
+  background:#14213a;color:#9fe4ff;font-size:11px;cursor:pointer;white-space:nowrap
 }
+#spotPopup .sp-body .sp-route{flex:0 0 auto;padding:0 9px;color:#ffcf8a;border-color:#5a4a2c;background:#241f14}
 #spotPopup .sp-body .sp-more:hover{background:#1b2c4a}
+#spotPopup .sp-body .sp-route:hover{background:#332a18}
+#spotPopup .sp-body .sp-route.on{color:#0b1220;background:#ffb347;border-color:transparent;font-weight:700}
 
 
 /* ---------- 图片大图查看器 ---------- */
@@ -523,11 +589,30 @@ button.au-add{background:transparent;color:var(--acc2);font:inherit}
     <div id="mapUI">
     <div id="hud">
       <button class="hud-btn" id="btnTour">▶ 自动导览</button>
+      <button class="hud-btn" id="btnRoute">◇ 路线规划</button>
       <button class="hud-btn" id="btnReset">⟲ 全景</button>
+    </div>
+    <div id="routePanel">
+      <div class="rp-head">
+        <div class="rp-title">路线规划 <span id="rpCount">0 站</span></div>
+        <button id="rpClose" title="关闭路线面板">×</button>
+      </div>
+      <div class="rp-scroll">
+        <div class="rp-label">主题路线</div>
+        <div class="rp-presets" id="rpPresets"></div>
+        <div class="rp-label">已选路线 <span id="rpStat">至少选择 2 站</span></div>
+        <ul id="rpList"></ul>
+        <div class="rp-empty" id="rpEmpty">点击景点弹窗里的「＋ 加入路线」，或直接选择上方主题路线。</div>
+      </div>
+      <div class="rp-actions">
+        <button id="rpOptimize" title="按距离自动优化顺序">智能排序</button>
+        <button id="rpFit" title="把镜头拉到整条路线">查看全程</button>
+        <button id="rpClear" class="danger" title="清空已选路线">清空</button>
+      </div>
     </div>
     <div id="note">
       全息地形：真实高程（AWS Terrain Tiles），高程夸张约 33 倍；叠加广西省界（金）与 14 市界（青），各市色调不同。<br>
-      113 处站点：自然山水、人文古迹、博物馆、小吃美食、网红打卡、滨海海岛；坐标为 GCJ-02 权威 POI 位置。
+      113 处站点：自然山水、人文古迹、博物馆、小吃美食、网红打卡、滨海海岛；支持 8 条主题路线与自定义路线规划，坐标为 GCJ-02 权威 POI 位置。
     </div>
     <div id="legend">
       <div class="lg-t">图钉层级（高度 + 颜色）</div>
